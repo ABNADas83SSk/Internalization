@@ -1,0 +1,289 @@
+<!doctype html><html lang="ja"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Internalization | Cell & Particle Analysis</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f5;color:#142f3b;font:14px/1.6 system-ui}header,nav,footer,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{padding:15px 3%;background:#102831;color:white}strong{font-size:22px;letter-spacing:-.5px}small{color:#829aa4}header small{color:#90e4ce;letter-spacing:2px}button,.open{font:inherit;border:1px solid #c8d5d9;background:white;color:#173e49;padding:6px 12px;border-radius:7px;cursor:pointer}button:hover,.open,.on{background:#0a786d;color:white;border-color:#0a786d}.open{margin-left:auto;background:#72e4c5;color:#103b3c;font-weight:bold}main{display:grid;grid-template-columns: minmax(420px,1.2fr) minmax(405px,1fr);gap:16px;margin:16px}section,details{background:white;border:1px solid #d9e3e5;border-radius:12px;overflow:hidden}nav,.bar,footer,details{padding:12px 16px}#stage{height:68vh;background:#081419;overflow:auto;position:relative}canvas{display:block;margin:auto;cursor:crosshair}#hint{position:absolute;top:45%;width:100%;text-align:center;color:#b9d6d7;pointer-events:none}input[type=number]{width:66px;border:1px solid #cbdadd;border-radius:5px;padding:5px}input{accent-color:#087963;vertical-align:middle}#stats{display:flex;justify-content:space-around;background:#e4f5ef;padding:12px;color:#11685e}b{font-size:23px;display:block;font-variant-numeric:tabular-nums}#grid{height:46vh;overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}td,th{padding:7px;border-bottom:1px solid #e6edef}th{background:#f3f7f8;position:sticky;top:0}tr{cursor:pointer}tr:hover,.hi{background:#d8f5f0}.off{color:#a3acb4}details{margin:16px}summary{cursor:pointer;font-weight:bold}#fileinfo{overflow-wrap:anywhere;color:#506b78;padding:10px 16px;font-size:12px}#msg{color:#905511;padding:0 16px}a{color:#006e65}@media(max-width:880px){main{display:block}section{margin-bottom:15px}}
+[hidden],.particles,.particleView .ratio{display:none!important}.particleView .particles{display:revert!important}.particleView .bar.particles{display:flex!important}
+.modes{display:flex;gap:5px;padding:5px;margin:13px;background:#e6edef;border-radius:12px}.modes button{flex:1;border:none;font-weight:bold;padding:11px 3px;background:transparent}.modes .on,.modes button:hover{background:#0a706a;color:white}
+.notice{font-size:13px;background:#ecf5fc;color:#275571;padding:9px 16px}.particleView .notice{background:#fff6df;color:#704508}#msg{min-height:22px}#grid{height:38vh}.off{background:#f6f7f9;color:#818b92}.hi td:first-child{box-shadow:inset 3px 0 #079783}#stats{text-align:center;font-size:13px}.particleView #stats{background:#fff9e9;color:#804e10}#stats b{font-size:20px}.bar,nav{gap:9px;padding:9px 14px}button{font-size:13px}.bar label{white-space:nowrap}
+</style><link rel=icon href="icon.png">
+<header><img src="icon.png" width=44 height=44 style="border-radius:12px" alt=""><strong>Internalization</strong><small> CELL ANALYSIS</small><label class=open>CZI を開く<input hidden type=file id=file accept=".czi"></label></header>
+<main><section><nav><button id=fit>フィット</button><button id=full>全視野</button><button id=minus>−</button><button id=plus>＋</button><label>表示ゲイン <input type=range min=1 max=35 value=8 id=gain style="width:80px"></label><label><input id=show type=checkbox checked>ROI</label><button id=png>PNG</button></nav>
+<div id=stage><canvas id=cv width=1 height=1></canvas><div id=hint>CZI ファイルをドロップ<br>画像は端末内で処理されます</div></div>
+<footer><span class=ratio style="color:#007e85">━ 上下 PM</span><span style="color:#416ebe">◯ 細胞内 ROI</span><span class=particles style="color:#a25a01">◯ 自動</span><span class=particles style="color:#ae3195">◯ 手動</span><button id=add>＋ 細胞を追加</button><button id=del>細胞をカートから外す</button></footer>
+<div id=msg></div><div id=fileinfo>非圧縮 Gray8 / Gray16 ・ 単一平面</div></section>
+<section><div class=modes><button id=cellsTab class=on>輝度比測定</button><button id=bodyTab>細胞内粒子サイズ・個数定量</button></div>
+<div class=notice><span class=particles>粒子をクリックしてROIを追加・選択。 </span>Shift＋クリックで細胞をカートから除外・復帰</div>
+<div id=stats></div>
+<div class=bar><label>回転 ° <input id=angle type=number step=1 value=0></label><label>最小細胞 µm² <input id=mincell type=number value=55 min=1></label><button id=detect>再検出</button></div>
+<div class=bar><label class=ratio>PM 幅 px <input id=widthPM type=number min=1 max=15 value=3></label><label>内側余白 px <input id=marginIn type=number min=1 max=30 value=4></label></div>
+<div class="bar particles"><label>輝度閾値 <input id=cut type=number min=0 step=any value=14></label><label>面積 µm² <input id=minimum type=number min=0 step=any value=0.5> 〜 <input id=maximum type=number min=0 step=any placeholder="上限なし"></label></div>
+<nav><button id=measure class=on>再計算</button><button id=all>全細胞を採用</button><button id=none>カートを空に</button><button class=particles id=exclude>edge 除外</button></nav>
+<div class="bar particles"><button id=each class=on>粒子別</button><button id=summary>細胞別</button><button id=undo>手動追加を戻す</button></div>
+<div id=grid></div><footer><button class=on id=csv>細胞 CSV</button><button class=particles id=bcsv>粒子 CSV</button><span id=unit></span></footer>
+</section></main>
+<details open><summary>測定方法と操作</summary>
+<p>根の長軸が縦になるように自動回転します。必要に応じて回転角を修正して再検出してください。初期表示は検出範囲の周辺です。「全視野」で画像全体を確認できます。再検出すると手動編集がリセットされます。画像または表で細胞を選び、四隅の丸をドラッグして境界を修正できます。追加は左上 → 右上 → 右下 → 左下の順にクリック。Shift＋クリックで集計対象を切り替えます。表のチェックでも除外できます。設定変更後は再計算してください。粒子モードでは細胞別と粒子別を切り替えられます。四隅の変更は輝度比測定モードで行います。</p>
+<p>PM = (上辺の平均輝度 + 下辺の平均輝度) / 2。各辺の中央80%を指定幅で測定し、左右の側面は使いません。Internalization rate (IR) = 細胞内平均輝度 / PM。青い輪郭は実際に測定する細胞内ROIです。四辺と追跡した膜のうち内側の位置から指定余白（最低でもPM幅の半分）を取り、角を丸めた領域で、細胞内粒子を含みます。元画像の画素値を使用し背景減算なし。PMが0またはROIが空の場合は欠測。単一時点の比であり、時間当たりの速度や初期値に対する変化ではありません。</p>
+<p>細胞は平滑化画像の暗い連結領域を複数の閾値で検出し、四辺付近の輝度のピークを連続的に追跡します。四隅は探索位置を調整するためのハンドルです。細胞内の平滑化輝度が閾値以上の8連結領域を細胞内粒子候補とし、面積と等価円直径を計算します。接触した候補は一体として扱います。縁に接する候補は edge と表示します。小胞・PMの混入や弱い境界の誤認を確認してください。「edge 除外」で端に接する候補を一括除外できます。粒子モードで細胞内ROIにある未検出粒子の中心をクリックすると、周囲の背景と局所ピークの中間輝度を閾値にして連結領域を測定します。面積の下限・上限は両端を含みます。上限は空欄で無制限です。範囲外の手動粒子はチェックを入れると例外として集計できます。再計算で手動位置を再評価します。細胞の再検出ではすべての編集をリセットします。粒子の除外はIRには影響しません。CSVとPNGは採用分を出力。座標は元画像の左上が原点、単位はpxです。</p>
+<p>参考文献　<a href="https://doi.org/10.1111/boc.202000106">Yoshinari, Toda & Takano (2021), Biology of the Cell</a> ／ <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6446798/">Yoshinari et al. (2019), The Plant Cell</a></p></details>
+<script>
+const $=id=>document.getElementById(id),num=id=>+$(id).value,cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage'),F=Float32Array
+let summaryMode=false,picked=null,W,H,A,S,N,R,C,D,ox,oy,X,Y,scale,name0='',cells=[],active,bodyMode=false,points=null,drag=null,base=document.createElement('canvas'),zoom=1,pars={},maxval
+function read(buf){
+let v=new DataView(buf),i=p=>v.getInt32(p,true),q=p=>Number(v.getBigUint64(p,true)),str=(p,n)=>new TextDecoder().decode(new Uint8Array(buf,p,n)),meta='',blocks=[]
+if(str(0,10)!='ZISRAWFILE')throw Error('CZIを選択してください')
+for(let p=0;p+32<=buf.byteLength;){
+let tag=str(p,16).replaceAll('\0',''),b=p+32
+if(tag=='ZISRAWMETADATA')meta=str(b+256,i(b))
+if(tag=='ZISRAWSUBBLOCK'){
+let e=b+16,d={},n=i(e+28)
+for(let j=0;j<n;j++){let t=e+32+j*20;d[str(t,1)]=i(t+8)}
+if(i(e+18)||![0,1].includes(i(e+2))||str(e,2)!='DV')throw Error('非圧縮 Gray8/16 のみ対応')
+blocks.push([b+Math.max(256,48+20*n)+i(b),d.X,d.Y,i(e+2),q(b+8)])}
+p=b+q(p+16)}
+if(blocks.length!=1)throw Error('単一平面・単一タイルのCZIに対応しています')
+let [start,w,h,type,len]=blocks[0],xml=new DOMParser().parseFromString(meta,'text/xml'),size=k=>1e6*Number(xml.querySelector('Distance[Id="'+k+'"] Value')?.textContent)
+let sx=size('X'),sy=size('Y')
+if(!(sx>0&&sy>0&&Math.abs(sx/sy-1)<.001))throw Error('正方画素のXY校正値が必要です')
+if(w*h*(1+type)!=len||w*h>25000000)throw Error('画像サイズが未対応です')
+let a=F.from(type?new Uint16Array(buf.slice(start,start+len)):new Uint8Array(buf,start,len))
+W=w;H=h;A=a;scale=sx;S=blur(A,W,H);maxval=type?65535:255
+let x=0,y=0,xx=0,yy=0,xy=0,z=0,sample=[]
+for(let j=0;j<A.length;j+=3)sample.push(A[j])
+sample.sort((a,b)=>a-b);let high=sample[Math.floor(.999*sample.length)]||1
+for(let j=0;j<A.length;j+=3){let u=j%W,t=j/W|0,r=Math.min(A[j],high*.15);x+=r*u;y+=r*t;xx+=r*u*u;yy+=r*t*t;xy+=r*u*t;z+=r}
+let deg=90-Math.atan2(2*(xy*z-x*y),(xx-yy)*z-x*x+y*y)*90/Math.PI
+$('angle').value=Math.round(deg>90?deg-180:deg);$('cut').value=Math.max(1,Math.round(high*.27));$('gain').value=8;D=high
+}
+function blur(a,w,h){
+let b=new F(a.length),c=new F(a.length)
+for(let i=2;i<a.length-2;i++)b[i]=(a[i-2]+4*a[i-1]+6*a[i]+4*a[i+1]+a[i+2])/16
+for(let i=w*2;i<a.length-w*2;i++)c[i]=(b[i-w*2]+4*b[i-w]+6*b[i]+4*b[i+w]+b[i+w*2])/16
+return c}
+function rot(x,y){return [C*(x-W/2)-Y*(y-H/2)+N/2,Y*(x-W/2)+C*(y-H/2)+N/2]}
+function inv(x,y){return [C*(x-N/2)+Y*(y-N/2)+W/2,-Y*(x-N/2)+C*(y-N/2)+H/2]}
+function prepare(){
+let a=num('angle')*Math.PI/180;C=Math.cos(a);Y=Math.sin(a);N=Math.ceil(Math.hypot(W,H));R=new F(N*N)
+for(let j=0;j<N;j++)for(let k=0;k<N;k++){let [x,y]=inv(k,j);x=Math.round(x);y=Math.round(y);if(x>=0&&x<W&&y>=0&&y<H)R[j*N+k]=S[y*W+x]}
+}
+function line(hor,x,y,l,dir,t){
+let best=-Infinity,r
+for(let m=-.32;m<=.321;m+=.04)for(let b=-4;b<=8;b++){
+let sum=0
+for(let u=-l*.40;u<=l*.40;u++){let v=dir*b+m*u,p=hor?Math.round(y+v)*N+Math.round(x+u):Math.round(y+u)*N+Math.round(x+v)
+sum+=Math.min(3*t,R[p]||0)}
+let score=sum/l/t-.026*Math.abs(b-2)-.24*Math.abs(m)
+if(score>best){best=score;r=[m,(hor?y:x)+dir*b-m*(hor?x:y),score]}}
+return r}
+function cross([a,b],[c,d]){let x=(c*b+d)/(1-a*c);return [x,a*x+b]}
+function auto(){historySeeds=[];picked=null;
+for(let k of ['mincell','angle'])if($(k).value===''||$(k).validity?.valid===false)$(k).value=$(k).defaultValue
+
+prepare();let cand=[],queue=new Int32Array(N*N),low=num('mincell')/scale**2
+for(let f of [.025,.043,.068,.1,.15,.22]){
+let t=D*f,seen=new Uint8Array(R.length)
+for(let i=0;i<R.length;i++){
+if(seen[i]||R[i]>=t)continue
+let n=1;queue[0]=i;seen[i]=1
+let l=N,r=0,u=N,b=0
+for(let j=0;j<n;j++){let p=queue[j],x=p%N,y=p/N|0;l=Math.min(l,x);r=Math.max(r,x);u=Math.min(u,y);b=Math.max(b,y)
+let k=p-1;if(x&&!seen[k]&&R[k]<t){seen[k]=1;queue[n++]=k} k=p+1;if(x<N-1&&!seen[k]&&R[k]<t){seen[k]=1;queue[n++]=k} k=p-N;if(y&&!seen[k]&&R[k]<t){seen[k]=1;queue[n++]=k} k=p+N;if(y<N-1&&!seen[k]&&R[k]<t){seen[k]=1;queue[n++]=k}}
+let w=r-l+1,h=b-u+1,fill=n/(w*h)
+if(n<low*.53||fill<.51||Math.min(w,h)*scale<2.3||w/h>3.6||h/w>4||w*h*scale**2>410)continue
+let x=(l+r)/2,y=(u+b)/2
+let T=line(true,x,u,w,-1,t),B=line(true,x,b,w,1,t),L=line(false,l,y,h,-1,t),E=line(false,r,y,h,1,t)
+let scores=[T[2],B[2],L[2],E[2]]
+if(Math.min(...scores)<.68||Math.min(T[2],B[2])<1.01)continue
+let pts=[cross(T,L),cross(T,E),cross(B,E),cross(B,L)]
+if(!valid(pts)||area(pts)*scale**2<num('mincell')||pts.some(p=>inv(...p).some((v,j)=>v<3||v>=[W,H][j]-3)))continue
+cand.push({x,y,w,h,pts,ok:true,score:fill*4+scores.reduce((a,v)=>a+Math.min(1.65,v),0)+Math.min(...scores)*.3})}}
+cells=[]
+for(let c of cand.sort((a,b)=>b.score-a.score))if(!cells.some(d=>Math.abs(c.x-d.x)<.36*(c.w+d.w)&&Math.abs(c.y-d.y)<.36*(c.h+d.h)))cells.push(c)
+cells.sort((a,b)=>a.y-b.y).forEach((c,i)=>c.id=i+1)
+active=null;points=null;measure();frame();paint();fit()
+}
+function edges(p){return p.map(([x,y],i)=>{let [a,b]=p[(i+1)%4],u=a-x,v=b-y,l=Math.hypot(u,v);return [x,y,u/l,v/l,l]})}
+function valid(p){return edges(p).every(([x,y,u,v,l],i)=>{let [a,b]=p[(i+2)%4];return l>=6&&(b-y)*u-(a-x)*v>4})}
+function area(p){return p.reduce((s,[x,y],i)=>s+x*p[(i+1)%4][1]-y*p[(i+1)%4][0],0)/2}
+// Trace each ridge normal to the initial edge, with a bounded response to bright puncta.
+function sample(x,y){
+let i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=i+j*W
+if(i<0||j<0||i>=W-1||j>=H-1)return 0
+return (1-b)*((1-a)*S[k]+a*S[k+1])+b*((1-a)*S[k+W]+a*S[k+W+1])
+}
+function trace([x,y,u,v,l],limit){
+let m=Math.ceil(l),r=Math.min(10,Math.ceil(limit)),w=2*r+1,back=new Int16Array((m+1)*w),cost=new F(w),path=new F(m+1)
+let get=(t,d)=>sample(x+t*u-v*d,y+t*v+u*d),level=[]
+for(let t=1;t<m;t++)level.push(Math.max(get(t,0),get(t,-1),get(t,1)))
+let cap=Math.max(D*.035,level.sort((a,b)=>a-b)[m>>1]*1.25)
+for(let t=0;t<=m;t++){
+let z=new F(w)
+for(let a=0;a<w;a++){
+let d=a-r,best=Infinity,q=a,clip=k=>Math.min(1,get(t,k)/cap)
+for(let b=Math.max(a-1,0);b<=Math.min(a+1,w-1);b++){
+let score=cost[b]+.38*Math.abs(a-b)
+if(score<best){best=score;q=b}}
+back[t*w+a]=q
+let ridge=clip(d)-.46*(clip(d-3)+clip(d+3))
+z[a]=best+.036*Math.abs(d)-(t<2||t>m-2?0:ridge)}
+cost=z}
+let a=cost.indexOf(Math.min(...cost))
+for(let t=m;t>=0;t--){path[t]=a-r;a=back[t*w+a]}
+let smooth=path.map((v,i)=>((path[i-2]??v)+2*(path[i-1]??v)+3*v+2*(path[i+1]??v)+(path[i+2]??v))/9)
+return t=>{t=Math.max(0,Math.min(t,m));let k=Math.floor(t);return smooth[k]+(t-k)*((smooth[k+1]??smooth[k])-smooth[k])}
+}
+function quantify(c){
+let p=c.pts.map(a=>inv(...a)),e=edges(p),xs=p.map(a=>a[0]),ys=p.map(a=>a[1]),pad=pars.widthPM/2
+let sums=[0,0,0],n=[0,0,0],mask=new Set,hot=new Set,sat=0
+let tracks=e.map((g,j)=>trace(g,Math.min(e[(j+1)%4][4],e[(j+3)%4][4])*.21))
+c.lines=[0,2].map(j=>{let [a,b,u,v,l]=e[j],line=[]
+for(let t=.1*l;t<=.9*l;t+=.5){let h=tracks[j](t);line.push(rot(a+t*u-h*v,b+t*v+h*u))}return line})
+let offset=pad+10,margin=Math.max(pars.marginIn,pad),radius=Math.min(6,...e.map(g=>g[4]*.14))
+for(let y=Math.max(0,Math.floor(Math.min(...ys)-offset));y<=Math.min(H-1,Math.max(...ys)+offset);y++)
+for(let x=Math.max(0,Math.floor(Math.min(...xs)-offset));x<=Math.min(W-1,Math.max(...xs)+offset);x++){
+let i=y*W+x,ds=[],side=Infinity
+for(let j=0;j<4;j++){
+let [a,b,u,v,l]=e[j],h=(y-b)*u-(x-a)*v,t=(x-a)*u+(y-b)*v,shift=tracks[j](t)
+ds.push(h-Math.max(0,shift))
+if(j%2)side=Math.min(side,h-shift)
+}
+for(let j of [0,2]){
+let [a,b,u,v,l]=e[j],t=(x-a)*u+(y-b)*v,h=(y-b)*u-(x-a)*v-tracks[j](t)
+if(side>pad&&h>=-pad&&h<pad&&t>=.1*l&&t<=.9*l){sums[j/2]+=A[i];n[j/2]++;if(A[i]==maxval)sat++}}
+if(ds.some(d=>d<margin))continue
+let inside=true
+for(let j=0;j<4;j++)if(Math.hypot(Math.max(0,radius+margin-ds[j]),Math.max(0,radius+margin-ds[(j+1)%4]))>radius+1e-6)inside=false
+if(inside){mask.add(i);n[2]++;sums[2]+=A[i];if(A[i]==maxval)sat++;if(S[i]>=pars.cut)hot.add(i)}}
+c.mask=mask;c.outline=[]
+for(let i of mask)if(!mask.has(i-1)||!mask.has(i+1)||!mask.has(i-W)||!mask.has(i+W))c.outline.push(rot(i%W,i/W|0))
+let [top,bot,cyt]=sums.map((v,i)=>v/n[i]),pm=(top+bot)/2
+let prev=c.bodies||[];Object.assign(c,{top,bot,cyt,pm,ir:pm>0?cyt/pm:NaN,n,sat,bodies:[]})
+for(let i of hot){
+let list=[i],rim=[],edge=false,x=0,y=0,s=0;hot.delete(i)
+for(let k of list){x+=k%W;y+=k/W|0;s+=A[k];let out=false
+for(let a of [-W-1,-W,-W+1,-1,1,W-1,W,W+1]){let h=k+a;if(!mask.has(h))edge=true;if(!mask.has(h)||S[h]<pars.cut)out=true;if(hot.delete(h))list.push(h)}
+if(out)rim.push(rot(k%W,k/W|0))}
+let m=list.length,ar=m*scale**2
+if(ar>=pars.minimum&&ar<=pars.maximum)c.bodies.push({pixels:new Set(list),source:"auto",threshold:pars.cut,id:c.bodies.length+1,ok:true,x:x/m,y:y/m,ar,diam:2*Math.sqrt(ar/Math.PI),mean:s/m,edge,rim})}
+for(let seed of c.seeds||[])grow(c,seed)
+for(let b of c.bodies){let last=prev.find(o=>o.source===b.source&&(b.source==='manual'?o.seed===b.seed:o.threshold===b.threshold&&o.pixels.size===b.pixels.size&&o.pixels.has(b.pixels.values().next().value)))
+if(last&&last.outside===b.outside)b.ok=last.ok}
+}
+function grow(c,seed){
+if(!c.mask.has(seed))return
+let occupied=new Set(c.bodies.flatMap(b=>Array.from(b.pixels)))
+if(occupied.has(seed))return
+let x=seed%W,y=seed/W|0,bg=[],peak=seed
+for(let j=-9;j<=9;j++)for(let i=-9;i<=9;i++){
+let h=seed+i+j*W,r=i*i+j*j
+if(!c.mask.has(h)||occupied.has(h))continue
+if(r<=5&&S[h]>S[peak])peak=h
+if(r>=25&&r<=81)bg.push(S[h])}
+if(!bg.length)bg=Array.from(c.mask,i=>S[i])
+let base=bg.sort((a,b)=>a-b)[Math.floor(bg.length*.35)]
+if(!(S[peak]>base))return
+let threshold=(S[peak]+base)/2,pixels=new Set([peak]),rim=[],edge=false,sx=0,sy=0,sum=0
+for(let k of pixels){
+sx+=k%W;sy+=k/W|0;sum+=A[k];let outer=false
+for(let d of [-W-1,-W,-W+1,-1,1,W-1,W,W+1]){
+let h=k+d
+if(!c.mask.has(h)){edge=true;outer=true}
+else if(occupied.has(h)||S[h]<threshold)outer=true
+else pixels.add(h)}
+if(outer)rim.push(rot(k%W,k/W|0))}
+let m=pixels.size,ar=m*scale*scale,outside=ar<pars.minimum||ar>pars.maximum
+let b={id:c.bodies.length+1,ok:!outside,source:'manual',seed,pixels,rim,edge,threshold,ar,outside,diam:2*Math.sqrt(ar/Math.PI),mean:sum/m,x:sx/m,y:sy/m}
+c.bodies.push(b);return b}
+let historySeeds=[]
+function selectParticle(c,k){
+let b=c.bodies.find(o=>o.pixels.has(k))
+if(!b){b=grow(c,k);if(!b){$('msg').textContent='細胞内ROIにある明るい粒子の中心をクリックしてください。';return}
+;(c.seeds??=[]).push(k);historySeeds.push([c,k])}
+picked=b;summaryMode=false
+$('msg').textContent='Cell '+c.id+' ・ #'+b.id+'　'+fmt(b.ar)+' µm²　直径 '+fmt(b.diam)+' µm'+(b.outside?' ｜範囲外':'')+(b.ok?'':' ｜未採用。表で採用できます。')
+}
+$('undo').onclick=()=>{let last=historySeeds.pop();if(!last)return
+let [c,k]=last;c.seeds=c.seeds.filter(v=>v!==k);picked=null;quantify(c);$('msg').textContent='手動追加を取り消しました。';render()}
+function measure(){if(!A)return
+for(let id of ['widthPM','marginIn','cut','minimum','maximum']){let el=$(id);if((el.value===''&&id!=='maximum')||el.validity?.valid===false){el.value=el.defaultValue??''}}
+let maximum=$('maximum').value===''?Infinity:num('maximum')
+if(maximum<num('minimum')){if(cells.some(c=>!c.mask)){$('maximum').value='';maximum=Infinity}else{$('msg').textContent='面積の上限は下限以上にしてください。';return}}
+pars={widthPM:num('widthPM'),marginIn:num('marginIn'),cut:num('cut'),minimum:num('minimum'),maximum}
+picked=null;$('msg').textContent=''
+cells.forEach(quantify);render()}
+function frame(full=false){
+let p=!full&&cells.length?cells.flatMap(c=>c.pts):[[0,0],[N-1,N-1]],xs=p.map(a=>a[0]),ys=p.map(a=>a[1])
+ox=Math.max(0,Math.floor(Math.min(...xs))-90);oy=Math.max(0,Math.floor(Math.min(...ys))-55)
+cv.width=base.width=Math.min(N,Math.ceil(Math.max(...xs))+90)-ox
+cv.height=base.height=Math.min(N,Math.ceil(Math.max(...ys))+55)-oy}
+function paint(){
+let k=base.getContext('2d'),im=k.createImageData(cv.width,cv.height)
+for(let i=0;i<cv.width*cv.height;i++){let [x,y]=inv(i%cv.width+ox,(i/cv.width|0)+oy);x=Math.round(x);y=Math.round(y)
+let v=x>=0&&y>=0&&x<W&&y<H?A[y*W+x]*num('gain')*55/D:0
+im.data.set([v,v,v,255],4*i)}
+k.putImageData(im,0,0);draw()}
+function draw(save=false){
+if(!base.width||ox==null)return
+ctx.drawImage(base,0,0);if(!$('show').checked&&!save)return
+ctx.save();ctx.translate(-ox,-oy)
+for(let c of cells){
+let p=c.pts,sel=c===active&&!save;if(!c.ok&&save)continue
+ctx.globalAlpha=c.ok?1:.21
+ctx.fillStyle=sel?'#ff77cf':'#86b3fc'
+for(let [a,b] of c.outline)ctx.fillRect(a-.58,b-.58,1.16,1.16)
+ctx.strokeStyle='#3effdc';ctx.lineWidth=1.55
+if(!bodyMode)for(let line of c.lines){ctx.beginPath();for(let a of line)ctx.lineTo(...a);ctx.stroke()}
+if(bodyMode)for(let b of c.bodies)if(b.ok||(!save&&b===picked)){ctx.fillStyle=sel&&b===picked?'#ffffff':b.source==='manual'?'#ff68cc':'#ffc04b';for(let [x,y] of b.rim)ctx.fillRect(x-.75,y-.75,1.5,1.5)}
+let x=p.reduce((s,a)=>s+a[0]/4,0),y=p.reduce((s,a)=>s+a[1]/4,0)
+ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.strokeStyle='#081920';ctx.lineWidth=3;if(bodyMode){x=p[0][0]+9;y=p[0][1]+8}ctx.strokeText(c.id,x,y+4);ctx.fillStyle=sel?'#ff85ce':'white';ctx.fillText(c.id,x,y+4)
+if(sel){ctx.fillStyle='#ff85ce'}if(sel&&!bodyMode)for(let a of p){ctx.beginPath();ctx.arc(...a,4,0,7);ctx.fill()}}
+ctx.globalAlpha=1;ctx.fillStyle='#ff73b2';for(let a of points||[])ctx.fillRect(a[0]-3,a[1]-3,6,6)
+ctx.restore()}
+function fit(){zoom=Math.min((stage.clientWidth-5)/cv.width,(stage.clientHeight-5)/cv.height);resize()}
+function resize(){cv.style.width=zoom*cv.width+'px';cv.style.height=zoom*cv.height+'px';if(active)center(active)}
+function center(c){let [x,y]=c.pts[0];stage.scrollTop=(y-oy)*zoom-stage.clientHeight*.4;stage.scrollLeft=(x-ox)*zoom-stage.clientWidth*.4}
+let fmt=v=>Number.isFinite(v)?v.toFixed(3):'—',kept=c=>c.bodies.filter(b=>b.ok),total=c=>kept(c).reduce((s,b)=>s+b.ar,0)
+function render(){
+let a=cells.filter(c=>c.ok),ir=a.map(c=>c.ir).filter(Number.isFinite),bs=a.flatMap(kept)
+let list=bodyMode&&!summaryMode
+$('each').classList.toggle('on',list);$('summary').classList.toggle('on',summaryMode)
+let stats=[['カート',a.length+' / '+cells.length],...(bodyMode?[['粒子数',bs.length],['個数 / 細胞',fmt(bs.length/a.length)],['平均面積 µm²',fmt(bs.reduce((s,b)=>s+b.ar,0)/bs.length)]]:[['有効細胞',ir.length],['平均 IR',fmt(ir.reduce((x,y)=>x+y,0)/ir.length)]])]
+$('stats').innerHTML=stats.map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('')
+let header=list?['採用','細胞','粒子','µm²','直径 µm','輝度','検出','QC']:bodyMode?['カート','細胞','個数','合計 µm²','平均 µm²','手動']:['カート','細胞','上','下','PM','内部','IR']
+let old=$('grid').scrollTop
+let rows=cells.map(c=>(list?c.bodies:[c]).map(o=>'<tr data-c="'+c.id+'" data-b="'+o.id+'" class="'+((list?o===picked:c===active)?'hi ':'')+(c.ok&&o.ok?'':'off')+'"><td><input type=checkbox '+(o.ok&&c.ok?'checked':'')+(list&&!c.ok?' disabled':'')+'></td>'+[c.id,...(list?[o.id,fmt(o.ar),fmt(o.diam),fmt(o.mean),o.source==='manual'?'手動':'自動',[o.edge?'edge':'',o.outside?'範囲外':''].join(' ')]:bodyMode?[kept(c).length,fmt(total(c)),fmt(total(c)/kept(c).length),kept(c).filter(b=>b.source==='manual').length]:[c.top,c.bot,c.pm,c.cyt,c.ir].map(fmt))].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')).join('')
+$('grid').innerHTML='<table><thead><tr>'+header.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>'+(!rows?'<div class=bar>'+(A?'該当なし。設定を調整するか、画像から追加してください。':'CZI を開くと測定結果が表示されます。')+'</div>':'')
+$('grid').scrollTop=old;draw()}
+function toggleCart(c){c.ok=!c.ok;picked=null;$('msg').textContent='Cell '+c.id+(c.ok?' をカートに戻しました。':' をカートから外しました。')}
+$('grid').onclick=e=>{let r=e.target.closest('tr[data-c]');if(!r)return;active=cells[r.dataset.c-1];let list=bodyMode&&!summaryMode,o=list?active.bodies[r.dataset.b-1]:active;picked=list?o:null;if(e.shiftKey)toggleCart(active);else if(e.target.tagName=='INPUT')o.ok=e.target.checked;center(active);render()}
+function pos(e){let r=cv.getBoundingClientRect();return [(e.clientX-r.left)/zoom+ox,(e.clientY-r.top)/zoom+oy]}
+cv.onpointerdown=e=>{if(!A)return;let [x,y]=pos(e)
+if(points&&!e.shiftKey){points.push([x,y]);if(points.length==4){if(valid(points)){active={id:cells.length+1,ok:true,pts:points};cells.push(active);quantify(active);$('msg').textContent=''}else $('msg').textContent='四隅を左上から時計回りに指定してください。';points=null;render()}draw();return}
+if(active&&!bodyMode&&!e.shiftKey){let j=active.pts.findIndex(([a,b])=>Math.hypot(a-x,b-y)<7/zoom)
+if(j>=0){drag=j;cv.setPointerCapture(e.pointerId);return}}
+let [rx,ry]=inv(x,y);active=cells.find(c=>c.mask.has(Math.round(rx)+W*Math.round(ry)))||cells.find(c=>edges(c.pts).every(([a,b,u,v])=>(y-b)*u-(x-a)*v>=0))
+picked=null;$('msg').textContent=''
+if(active&&e.shiftKey)toggleCart(active)
+else if(active&&bodyMode&&active.ok)selectParticle(active,Math.round(rx)+W*Math.round(ry))
+render();$('grid').querySelector('.hi')?.scrollIntoView({block:'nearest'})}
+cv.onpointermove=e=>{if(drag==null)return;let p=active.pts.slice();p[drag]=pos(e);if(valid(p)&&p.every(a=>inv(...a).every((v,i)=>v>=0&&v<[W,H][i]))){active.pts=p;quantify(active)}draw()}
+cv.onpointerup=cv.onpointercancel=()=>{if(drag!=null){drag=null;quantify(active);render()}}
+$('add').onclick=()=>{points=points?null:[];$('msg').textContent=points?'左上 → 右上 → 右下 → 左下。再度追加ボタンで中止。':'';draw()}
+$('del').onclick=()=>{if(active){active.ok=false;active=null;render()}}
+for(let k of ['all','none'])$(k).onclick=()=>{cells.forEach(c=>c.ok=k=='all');render()}
+for(let k of ['cellsTab','bodyTab'])$(k).onclick=()=>{bodyMode=k=='bodyTab';document.body.classList.toggle('particleView',bodyMode);picked=null;points=null;$('msg').textContent='';$('cellsTab').classList.toggle('on',!bodyMode);$('bodyTab').classList.toggle('on',bodyMode);render()}
+$('each').onclick=()=>{summaryMode=false;render()};$('summary').onclick=()=>{summaryMode=true;render()};$('plus').onclick=()=>{zoom*=1.4;resize()};$('minus').onclick=()=>{zoom/=1.4;resize()};$('fit').onclick=fit;$('gain').oninput=()=>A&&paint()
+$('full').onclick=()=>{if(A){frame(true);paint();fit()}}
+$('exclude').onclick=()=>{cells.flatMap(c=>c.bodies).forEach(b=>{if(b.edge)b.ok=false});render()}
+$('measure').onclick=measure;$('detect').onclick=()=>A&&auto()
+async function load(f){if(!f)return
+try{$('msg').textContent='解析中…';await new Promise(r=>setTimeout(r,35));read(await f.arrayBuffer());name0=f.name;$('fileinfo').textContent=f.name+'   ·   '+W+' × '+H+'   ·   '+scale.toFixed(6)+' µm/px';$('hint').hidden=true;$('msg').textContent='';auto()}catch(e){$('msg').textContent='読込エラー　'+e.message;console.error(e)}}
+$('file').onchange=e=>load(e.target.files[0]);document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])}
+function download(blob,s){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name0.replace(/\.czi$/i,'')+s;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+$('png').onclick=()=>{if(A){draw(true);cv.toBlob(b=>download(b,bodyMode?'_particles.png':'_IR.png'));draw()}}
+function exportData(body){
+let rows=[['file','cell',...(body?['particle','source','local_threshold','outside_range','area_um2','diameter_um','mean','edge','x_px','y_px']:['top','bottom','PM','intracellular','IR','particle_count','particle_total_um2','inside_um2','guide_quad_um2','top_px','bottom_px','inside_px','saturated_px','TLx','TLy','TRx','TRy','BRx','BRy','BLx','BLy']),'um_px','rotation_deg','PM_width_px','margin_px','particle_threshold','min_particle_um2','max_particle_um2']]
+for(let c of cells.filter(c=>c.ok))for(let b of body?kept(c):[c])rows.push([name0,c.id,...(body?[b.id,b.source,b.threshold,+!!b.outside,b.ar,b.diam,b.mean,+b.edge,b.x,b.y]:[c.top,c.bot,c.pm,c.cyt,c.ir,kept(c).length,total(c),c.n[2]*scale**2,area(c.pts)*scale**2,...c.n,c.sat,...c.pts.flatMap(a=>inv(...a))]),scale,Math.atan2(Y,C)*180/Math.PI,...Object.values(pars)])
+return rows.map(r=>r.map(v=>typeof v=='number'?Number.isFinite(v)?+v.toFixed(7):'':'"'+v.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')}
+for(let k of ['csv','bcsv'])$(k).onclick=()=>A&&download(new Blob(['\uFEFF',exportData(k=='bcsv')],{type:'text/csv'}),k=='csv'?'_cells.csv':'_particles.csv')
+render()
+</script></html>
