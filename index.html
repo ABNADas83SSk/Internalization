@@ -4,12 +4,22 @@
 [hidden],.particles,.particleView .ratio{display:none!important}.particleView .particles{display:revert!important}.particleView .bar.particles{display:flex!important}
 .modes{display:flex;gap:5px;padding:5px;margin:13px;background:#e6edef;border-radius:12px}.modes button{flex:1;border:none;font-weight:bold;padding:11px 3px;background:transparent}.modes .on,.modes button:hover{background:#0a706a;color:white}
 .notice{font-size:13px;background:#ecf5fc;color:#275571;padding:9px 16px}.particleView .notice{background:#fff6df;color:#704508}#msg{min-height:22px}#grid{height:38vh}.off{background:#f6f7f9;color:#818b92}.hi td:first-child{box-shadow:inset 3px 0 #079783}#stats{text-align:center;font-size:13px}.particleView #stats{background:#fff9e9;color:#804e10}#stats b{font-size:20px}.bar,nav{gap:9px;padding:9px 14px}button{font-size:13px}.bar label{white-space:nowrap}
+select,dialog input[type=number]{font:inherit;max-width:100%;padding:7px;border:1px solid #b7ced0;border-radius:7px;background:white;color:#15454b}dialog{border:0;border-radius:16px;width:min(650px,94vw);color:#16313b;padding:22px;box-shadow:0 15px 65px #10283144}dialog::backdrop{background:#10283199}dialog label{display:block;margin:11px 0;font-weight:600}dialog select,dialog input[type=number]{width:100%;display:block;margin-top:4px;font-weight:400}#thumbs{display:flex;gap:8px;margin:12px 0}#thumbs>div{flex:1;min-width:0;text-align:center;overflow-wrap:anywhere;background:#09191e;color:white;border-radius:8px;padding:8px;font-size:12px}#thumbs canvas{max-width:100%;cursor:default}#pending,#mapping{overflow-wrap:anywhere;font-size:12px;color:#366275}#mapping{padding:0 14px 8px}#problem{color:#975116}dialog footer{justify-content:end;padding:8px 0}button:disabled{opacity:.5}
 </style><link rel=icon href="icon.png">
-<header><img src="icon.png" width=44 height=44 style="border-radius:12px" alt=""><strong>Internalization</strong><small> CELL ANALYSIS</small><label class=open>CZI を開く<input hidden type=file id=file accept=".czi"></label></header>
+<header><img src="icon.png" width=44 height=44 style="border-radius:12px" alt=""><strong>Internalization</strong><small> CELL ANALYSIS</small><label class=open>画像を開く<input hidden type=file id=file multiple accept=".czi,.lif,.tif,.tiff"></label></header>
+<dialog id=picker>
+<strong>画像の割り当て</strong><div id=pending></div>
+<label>シリーズ・シーン<select id=series></select></label>
+<div id=thumbs></div>
+<label>膜 ROI 用　FM / Vivid Fluor / PI など<select id=roiCh></select></label>
+<label>測定用　PM・細胞内輝度・粒子<select id=sigCh></select></label>
+<label>画素サイズ（µm/px）<input id=pitch type=number step=any min=0 placeholder="例 0.198"></label>
+<div id=problem></div><p>同じ視野・焦点面・時点の画像を選んでください。1面の場合は両方に同じ画像を使います。解析開始で現在の細胞・粒子の編集はリセットされます。</p>
+<footer><button id=cancelPick>キャンセル</button><button id=apply class=on>解析開始</button></footer></dialog>
 <main><section><nav><button id=fit>フィット</button><button id=full>全視野</button><button id=minus>−</button><button id=plus>＋</button><label>表示ゲイン <input type=range min=1 max=35 value=8 id=gain style="width:80px"></label><label><input id=show type=checkbox checked>ROI</label><button id=png>PNG</button></nav>
-<div id=stage><canvas id=cv width=1 height=1></canvas><div id=hint>CZI ファイルをドロップ<br>画像は端末内で処理されます</div></div>
+<div class=bar><select id=display disabled aria-label="画像表示"><option value=signal>測定画像</option><option value=roi>膜マーカー</option><option value=mix>重ね合わせ（膜＝赤紫・測定＝緑）</option></select><button hidden id=assign>画像の割り当てを変更</button></div><div id=mapping></div><div id=stage><canvas id=cv width=1 height=1></canvas><div id=hint>TIFF・CZI・LIF をドロップ<br>1〜3面 ／ 同じ位置の画像<br>画像は端末内で処理されます</div></div>
 <footer><span class=ratio style="color:#007e85">━ 上下 PM</span><span style="color:#416ebe">◯ 細胞内 ROI</span><span class=particles style="color:#a25a01">◯ 自動</span><span class=particles style="color:#ae3195">◯ 手動</span><button id=add>＋ 細胞を追加</button><button id=del>細胞をカートから外す</button></footer>
-<div id=msg></div><div id=fileinfo>非圧縮 Gray8 / Gray16 ・ 単一平面</div></section>
+<div id=msg></div><div id=fileinfo>TIFF (.tif / .tiff) ・ CZI ・ LIF　｜　8 / 16 bit</div></section>
 <section><div class=modes><button id=cellsTab class=on>輝度比測定</button><button id=bodyTab>細胞内粒子サイズ・個数定量</button></div>
 <div class=notice><span class=particles>粒子をクリックしてROIを追加・選択。 </span>Shift＋クリックで細胞をカートから除外・復帰</div>
 <div id=stats></div>
@@ -21,6 +31,8 @@
 <div id=grid></div><footer><button class=on id=csv>細胞 CSV</button><button class=particles id=bcsv>粒子 CSV</button><span id=unit></span></footer>
 </section></main>
 <details open><summary>測定方法と操作</summary>
+<p>同一視野の1〜3面を読み込みます。複数ファイルは各1面、同じ画素数・位置・倍率にそろえてください。非圧縮CZI、Leica LIF、標準TIFF（非圧縮／LZW／Deflate／PackBits）に対応します。タイル画像は対象外です。正方画素の画像を使用してください。</p>
+<p>膜 ROI 用の画像から根の向きと細胞輪郭、上下PMの位置を決定します。輝度と粒子は測定用画像のみで計算します。表示色・ゲインの変更は数値に影響しません。重ね合わせでずれがないか確認してください。自動位置合わせは行いません。</p>
 <p>根の長軸が縦になるように自動回転します。必要に応じて回転角を修正して再検出してください。初期表示は検出範囲の周辺です。「全視野」で画像全体を確認できます。再検出すると手動編集がリセットされます。画像または表で細胞を選び、四隅の丸をドラッグして境界を修正できます。追加は左上 → 右上 → 右下 → 左下の順にクリック。Shift＋クリックで集計対象を切り替えます。表のチェックでも除外できます。設定変更後は再計算してください。粒子モードでは細胞別と粒子別を切り替えられます。四隅の変更は輝度比測定モードで行います。</p>
 <p>PM = (上辺の平均輝度 + 下辺の平均輝度) / 2。各辺の中央80%を指定幅で測定し、左右の側面は使いません。Internalization rate (IR) = 細胞内平均輝度 / PM。青い輪郭は実際に測定する細胞内ROIです。四辺と追跡した膜のうち内側の位置から指定余白（最低でもPM幅の半分）を取り、角を丸めた領域で、細胞内粒子を含みます。元画像の画素値を使用し背景減算なし。PMが0またはROIが空の場合は欠測。単一時点の比であり、時間当たりの速度や初期値に対する変化ではありません。</p>
 <p>細胞は平滑化画像の暗い連結領域を複数の閾値で検出し、四辺付近の輝度のピークを連続的に追跡します。四隅は探索位置を調整するためのハンドルです。細胞内の平滑化輝度が閾値以上の8連結領域を細胞内粒子候補とし、面積と等価円直径を計算します。接触した候補は一体として扱います。縁に接する候補は edge と表示します。小胞・PMの混入や弱い境界の誤認を確認してください。「edge 除外」で端に接する候補を一括除外できます。粒子モードで細胞内ROIにある未検出粒子の中心をクリックすると、周囲の背景と局所ピークの中間輝度を閾値にして連結領域を測定します。面積の下限・上限は両端を含みます。上限は空欄で無制限です。範囲外の手動粒子はチェックを入れると例外として集計できます。再計算で手動位置を再評価します。細胞の再検出ではすべての編集をリセットします。粒子の除外はIRには影響しません。CSVとPNGは採用分を出力。座標は元画像の左上が原点、単位はpxです。</p>
@@ -28,32 +40,280 @@
 <script>
 const $=id=>document.getElementById(id),num=id=>+$(id).value,cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage'),F=Float32Array
 let summaryMode=false,picked=null,W,H,A,S,N,R,C,D,ox,oy,X,Y,scale,name0='',cells=[],active,bodyMode=false,points=null,drag=null,base=document.createElement('canvas'),zoom=1,pars={},maxval
-function read(buf){
-let v=new DataView(buf),i=p=>v.getInt32(p,true),q=p=>Number(v.getBigUint64(p,true)),str=(p,n)=>new TextDecoder().decode(new Uint8Array(buf,p,n)),meta='',blocks=[]
-if(str(0,10)!='ZISRAWFILE')throw Error('CZIを選択してください')
-for(let p=0;p+32<=buf.byteLength;){
-let tag=str(p,16).replaceAll('\0',''),b=p+32
-if(tag=='ZISRAWMETADATA')meta=str(b+256,i(b))
-if(tag=='ZISRAWSUBBLOCK'){
-let e=b+16,d={},n=i(e+28)
-for(let j=0;j<n;j++){let t=e+32+j*20;d[str(t,1)]=i(t+8)}
-if(i(e+18)||![0,1].includes(i(e+2))||str(e,2)!='DV')throw Error('非圧縮 Gray8/16 のみ対応')
-blocks.push([b+Math.max(256,48+20*n)+i(b),d.X,d.Y,i(e+2),q(b+8)])}
-p=b+q(p+16)}
-if(blocks.length!=1)throw Error('単一平面・単一タイルのCZIに対応しています')
-let [start,w,h,type,len]=blocks[0],xml=new DOMParser().parseFromString(meta,'text/xml'),size=k=>1e6*Number(xml.querySelector('Distance[Id="'+k+'"] Value')?.textContent)
-let sx=size('X'),sy=size('Y')
-if(!(sx>0&&sy>0&&Math.abs(sx/sy-1)<.001))throw Error('正方画素のXY校正値が必要です')
-if(w*h*(1+type)!=len||w*h>25000000)throw Error('画像サイズが未対応です')
-let a=F.from(type?new Uint16Array(buf.slice(start,start+len)):new Uint8Array(buf,start,len))
-W=w;H=h;A=a;scale=sx;S=blur(A,W,H);maxval=type?65535:255
-let x=0,y=0,xx=0,yy=0,xy=0,z=0,sample=[]
-for(let j=0;j<A.length;j+=3)sample.push(A[j])
-sample.sort((a,b)=>a-b);let high=sample[Math.floor(.999*sample.length)]||1
-for(let j=0;j<A.length;j+=3){let u=j%W,t=j/W|0,r=Math.min(A[j],high*.15);x+=r*u;y+=r*t;xx+=r*u*u;yy+=r*t*t;xy+=r*u*t;z+=r}
-let deg=90-Math.atan2(2*(xy*z-x*y),(xx-yy)*z-x*x+y*y)*90/Math.PI
-$('angle').value=Math.round(deg>90?deg-180:deg);$('cut').value=Math.max(1,Math.round(high*.27));$('gain').value=8;D=high
+function parseCZI(buf){
+ const d=new DataView(buf),u=i=>d.getUint32(i,true),q=i=>Number(d.getBigUint64(i,true)),bytes=new Uint8Array(buf),dec=new TextDecoder(),str=(i,n)=>dec.decode(bytes.subarray(i,i+n)).split('\0')[0]
+ if(str(0,16)!=='ZISRAWFILE')throw Error('CZIのファイルヘッダーを確認できません。')
+ let xml='',planes=[]
+ for(let o=0;o+32<=buf.byteLength;){
+  const type=str(o,16),end=o+32+q(o+16)
+  if(end>buf.byteLength)throw Error('CZIが途中で切れています。')
+  if(type==='ZISRAWMETADATA')xml=str(o+288,Math.min(u(o+32),end-o-288))
+  if(type==='ZISRAWSUBBLOCK'){
+   const n=u(o+76),dims={},kind=u(o+50),compression=u(o+64)
+   if(n>64||str(o+48,2)!=='DV')throw Error('未対応のサブブロック形式です。')
+   for(let j=0;j<n;j++){let i=o+80+j*20;dims[str(i,4)]={start:d.getInt32(i+4,true),size:u(i+8),stored:u(i+16)}}
+   const {X,Y}=dims
+   if(X&&Y&&X.stored===X.size&&Y.stored===Y.size){
+    const start=o+Math.max(288,80+20*n)+u(o+32),len=q(o+40)
+    if(start+len>end)throw Error('画像データの長さが不正です。')
+    let rec={start,len,kind,compression,W:X.size,H:Y.size,x:X.start,y:Y.start}
+    for(let k of ['C','Z','T','S'])rec[k]=dims[k]?.start??0
+    planes.push(rec)
+   }
+  }
+  o=end
+ }
+ if(!planes.length)throw Error('読み込める原寸画像がありません。')
+ let doc=new DOMParser().parseFromString(xml,'application/xml')
+ const unit=k=>Number(doc.querySelector('Distance[Id="'+k+'"] Value')?.textContent)*1e6
+ let px=unit('X'),py=unit('Y')
+ if(px&&py&&Math.abs(px-py)>px*.001)throw Error('正方画素の画像を使用してください。')
+ let channels=[...doc.querySelectorAll('Information Image Dimensions Channels Channel')]
+ return {planes,px,channels,read(p){
+ if(p.compression!==0)throw Error('圧縮CZIは未対応です。非圧縮のCZIをご使用ください。')
+ if(![0,1].includes(p.kind)||p.len!==p.W*p.H*(p.kind+1))throw Error('非圧縮のGray8 / Gray16に対応しています。')
+ dims(p.W,p.H)
+ return p.kind===0?bytes.slice(p.start,p.start+p.len):new Uint16Array(buf.slice(p.start,p.start+p.len))
+ }}
 }
+
+function ensure(ok,msg='ファイルの構造またはデータ長が不正です'){if(!ok)throw Error(msg)}
+function dims(w,h){ensure(w>=8&&h>=8&&w*h<=25000000&&Math.hypot(w,h)<=8500,'画像サイズが未対応です（最大2500万画素、対角8500 px）。')}
+function calibration(x,y){if(x>0&&y>0)ensure(Math.abs(x/y-1)<.001,'正方画素の画像を使用してください。');return x>0&&isFinite(x)?x:0}
+function channelSet(title,planes,px=0){return {title,planes,px}}
+function plane(label,w,h,bits,read){return {label,w,h,bits,read}}
+function cziGroups(buf){
+ const z=parseCZI(buf),groups=new Map()
+ let byScene=new Map()
+ for(let p of z.planes)byScene.set(p.S,(byScene.get(p.S)||0)+1)
+ for(let p of z.planes.sort((a,b)=>a.S-b.S||a.T-b.T||a.Z-b.Z||a.C-b.C)){
+ let key='Scene '+(p.S+1)+(byScene.get(p.S)>3?' · Z'+(p.Z+1)+' T'+(p.T+1):'')
+ if(!groups.has(key))groups.set(key,[])
+ let g=groups.get(key),ch=z.channels[p.C],name=ch?.getAttribute('Name')||'',dye=ch?.querySelector('DyeName')?.textContent||'',range=ch?.querySelector('DetectionWavelength Ranges')?.textContent||''
+ let label=['C'+(p.C+1),'Z'+(p.Z+1),'T'+(p.T+1),name,dye,range?range+' nm':''].filter(Boolean).join(' ')
+ ensure(!g.some(a=>a.label===label),'タイル分割されたCZIには対応していません。')
+ g.push({...plane(label,p.W,p.H,p.kind?16:8,()=>z.read(p)),x:p.x,y:p.y})}
+ return Array.from(groups,([name,g])=>channelSet(name,g,z.px))
+}
+async function lifGroups(file){
+ const get=async(off,len)=>{ensure(off>=0&&len>=0&&off+len<=file.size);return new DataView(await file.slice(off,off+len).arrayBuffer())}
+ const utf=new TextDecoder('utf-16le'),head=await get(0,13)
+ ensure(head.getUint32(0,true)===112&&head.getUint8(8)===42,'LIFヘッダーを確認できません。')
+ let n=head.getUint32(9,true)*2;ensure(n<=128*1024**2)
+ let xml=new DOMParser().parseFromString(utf.decode(await get(13,n)).replace(/\0+$/,''),'application/xml')
+ let ver=Number(xml.documentElement.getAttribute('Version')||1),pos=13+n,blocks=new Map(),len=ver===1?18:22
+ ensure([1,2].includes(ver)&&!xml.querySelector('parsererror'),'LIFのXMLを読み込めません。')
+ while(pos+len<=file.size){
+ let b=await get(pos,len)
+ ensure(b.getUint32(0,true)===112&&b.getUint8(8)===42&&b.getUint8(len-5)===42,'LIFの画像ブロックを読み込めません。')
+ let size=ver===1?b.getUint32(9,true):Number(b.getBigUint64(9,true)),chars=2*b.getUint32(len-4,true)
+ ensure(chars<=65536);pos+=len
+ let id=utf.decode(await get(pos,chars)).replace(/\0+$/,'');pos+=chars
+ ensure(pos+size<=file.size);blocks.set(id,{pos,size});pos+=size}
+ let sets=[],attr=(el,k)=>Number(el?.getAttribute(k)||0)
+ for(let desc of xml.querySelectorAll('ImageDescription')){
+ let el=desc.parentElement?.parentElement?.parentElement
+ if(!el)continue
+ let memory=Array.from(el.children).find(e=>e.localName==='Memory'),block=blocks.get(memory?.getAttribute('MemoryBlockID'))
+ if(!block||!block.size)continue
+ let axes=Array.from(desc.querySelectorAll('DimensionDescription'),d=>({id:attr(d,'DimID'),n:attr(d,'NumberOfElements'),step:attr(d,'BytesInc'),length:attr(d,'Length'),unit:d.getAttribute('Unit')}))
+ let x=axes.find(d=>d.id===1),y=axes.find(d=>d.id===2),chs=[...desc.querySelectorAll('ChannelDescription')]
+ if(!x||!y||!chs.length||!x.step||!y.step)continue
+ let extra=axes.filter(d=>d.id>2&&d.n>1),count=extra.reduce((s,d)=>s*d.n,1),title=el.getAttribute('Name')||'Image '+(sets.length+1)
+ if(count>10000||extra.some(d=>!d.step))continue
+ let units=d=>d.length/(d.n-1)*({m:1e6,mm:1000,'µm':1,um:1,nm:.001}[d.unit]||0)
+ let px=units(x),py=units(y),g=[]
+ for(let j=0;j<count;j++){
+ let offset=0,k=j,suffix=''
+ for(let d of extra){let idx=k%d.n;k=Math.floor(k/d.n);offset+=d.step*idx;suffix+=' '+({3:'Z',4:'T'}[d.id]||'D'+d.id+'-')+(idx+1)}
+ for(let [ci,ch] of chs.entries()){
+ let bits=attr(ch,'Resolution'),bytes=bits>8?2:1,base=offset+attr(ch,'BytesInc'),w=x.n,h=y.n
+ let name='C'+(ci+1)+suffix+' '+(ch.getAttribute('NameOfMeasuredQuantity')||'')+' '+(ch.getAttribute('LUTName')||'')
+ g.push(plane(name.trim(),w,h,bits,async()=>{
+ dims(w,h);ensure(bits>0&&bits<=16&&attr(ch,'DataType')===0&&x.step>=bytes,'LIFは8/16 bit整数画像に対応しています。')
+ let span=(h-1)*y.step+(w-1)*x.step+bytes
+ ensure(base+span<=block.size&&span<=512*1024**2,'LIFの画像範囲を確認できません。')
+ let v=await get(block.pos+base,span),a=bytes===1?new Uint8Array(w*h):new Uint16Array(w*h)
+ for(let row=0;row<h;row++)for(let col=0;col<w;col++){let p=row*y.step+col*x.step;a[row*w+col]=bytes===1?v.getUint8(p):v.getUint16(p,true)}
+ return a}))}
+ if(count*chs.length>3||j===count-1){sets.push({...channelSet(title+(count*chs.length>3?suffix:''),g,px),py});g=[]}}
+ }
+ ensure(sets.length,'読み込めるLIF画像がありません。');return sets
+}
+async function unpack(data,compression,n){
+ if(compression===1){ensure(data.length>=n);return data.subarray(0,n)}
+ if(compression===8||compression===32946){
+ let reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate')).getReader(),out=new Uint8Array(n),p=0
+ for(;;){let {done,value}=await reader.read();if(done)break;ensure(p+value.length<=n);out.set(value,p);p+=value.length}ensure(p===n);return out}
+ let out=new Uint8Array(n),p=0
+ if(compression===32773){
+ for(let i=0;i<data.length&&p<n;){let b=data[i++]
+ if(b===128)continue
+ if(b<128){ensure(i+b<data.length&&p+b<n);out.set(data.subarray(i,i+b+1),p);i+=b+1;p+=b+1}
+ else{ensure(i<data.length&&p+257-b<=n);out.fill(data[i++],p,p+257-b);p+=257-b}}}
+ else if(compression===5){
+ let dict=Array.from({length:256},(_,j)=>Uint8Array.of(j)),bit=0,width=9,next=258,prev=null
+ while(bit+width<=data.length*8&&p<n){
+ let code=0;for(let j=0;j<width;j++,bit++)code=code*2+((data[bit>>3]>>(7-bit%8))&1)
+ if(code===257)break
+ if(code===256){width=9;next=258;prev=null;continue}
+ let word=code<next?dict[code]:code===next&&prev?Uint8Array.of(...prev,prev[0]):null
+ ensure(word&&p+word.length<=n,'TIFF LZW データが不正です。');out.set(word,p);p+=word.length
+ if(prev&&next<4096){let entry=new Uint8Array(prev.length+1);entry.set(prev);entry[prev.length]=word[0];dict[next++]=entry;if(next===(1<<width)-1&&width<12)width++}
+ prev=word}}
+ else throw Error('TIFFは非圧縮、LZW、Deflate、PackBitsに対応しています。')
+ ensure(p===n);return out
+}
+async function tiffGroups(buf){
+ let v=new DataView(buf),le=v.getUint16(0)===0x4949,u=p=>v.getUint16(p,le),q=p=>v.getUint32(p,le)
+ ensure((le||u(0)===0x4d4d)&&u(2)===42,'標準TIFFを選択してください。BigTIFFは未対応です。')
+ let pos=q(4),planes=[],px=0,seen=new Set(),names=[]
+ while(pos){
+ ensure(!seen.has(pos)&&seen.size<1000);seen.add(pos)
+ let tags={},count=u(pos)
+ for(let i=0;i<count;i++){
+ let k=pos+2+i*12,tag=u(k),type=u(k+2),n=q(k+4),len=({1:1,2:1,3:2,4:4,5:8})[type]
+ if(!len||![254,256,257,258,259,262,270,273,274,277,278,279,282,283,284,296,317,339].includes(tag))continue
+ ensure(n<=(type===2?16777216:100000));let p=n*len<=4?k+8:q(k+8)
+ tags[tag]=type===2?new TextDecoder().decode(new Uint8Array(buf,p,n)).replace(/\0+$/,''):Array.from({length:n},(_,j)=>{let t=p+j*len;return type===3?u(t):type===4?q(t):type===5?q(t)/q(t+4):v.getUint8(t)})}
+ pos=q(pos+2+count*12)
+ let t=(id,d)=>tags[id]?.[0]??d
+ if(t(254,0)&1)continue
+ let w=t(256),h=t(257),bits=t(258),nc=t(277,1),rows=t(278,h),planar=t(284,1)===2,photo=t(262,1),desc=tags[270]||''
+ dims(w,h);ensure([8,16].includes(bits)&&tags[258].every(b=>b===bits)&&t(339,1)===1&&[1,2,3].includes(nc)&&[0,1,2].includes(photo)&&t(274,1)===1,'TIFFは標準向きの8/16 bit整数グレーまたはRGBに対応しています。')
+ ensure(tags[273]&&tags[279]&&rows>0&&[1,2].includes(t(317,1)),'ストリップ形式のTIFFを使用してください。')
+ if(!planes.length){
+ let unit=({2:25400,3:10000})[t(296,1)]||(/unit=(?:µm|μm|um|micron|micro.m|micrometer)/i.test(desc)?1:0)
+ if(unit&&t(282)>0)px=calibration(unit/t(282),unit/t(283))
+ if(desc.includes('<OME')){
+ let xml=new DOMParser().parseFromString(desc,'application/xml'),el=xml.querySelector('Pixels'),val=k=>Number(el?.getAttribute('PhysicalSize'+k))*({nm:.001,mm:1000,m:1e6}[el?.getAttribute('PhysicalSize'+k+'Unit')]||1)
+ if(val('X'))px=calibration(val('X'),val('Y'))
+ names=Array.from(xml.querySelectorAll('Channel'),c=>c.getAttribute('Name'))}
+ }
+ ensure(planes.length+nc<=3,'1〜3ページのTIFFを選択してください。')
+ let cache
+ async function decode(){
+ let arrays=Array.from({length:nc},()=>bits===8?new Uint8Array(w*h):new Uint16Array(w*h)),strips=Math.ceil(h/rows),stride=planar?1:nc,bytes=bits/8
+ ensure(tags[273].length===strips*(planar?nc:1))
+ for(let j=0;j<tags[273].length;j++){
+ let y=j%strips*rows,ny=Math.min(h-y,rows),data=await unpack(new Uint8Array(buf,tags[273][j],tags[279][j]),t(259,1),ny*w*stride*bytes),dv=new DataView(data.buffer,data.byteOffset,data.length)
+ for(let k=0;k<ny*w;k++)for(let c=0;c<stride;c++){
+ let a=arrays[planar?Math.floor(j/strips):c],p=(k*stride+c)*bytes,i=y*w+k
+ a[i]=(bits===8?data[p]:dv.getUint16(p,le))+(t(317,1)===2&&k%w?a[i-1]:0)}
+ }
+ return arrays}
+ for(let c=0;c<nc;c++)planes.push(plane('P'+(planes.length+1)+' '+(names[planes.length]||(photo===2?'RGB'[c]:'')),w,h,bits,async()=> (await (cache??=decode()))[c]))
+ }
+ ensure(planes.length);return [channelSet('TIFF',planes,px)]
+}
+let seriesIndex=0,membrane,guide,signalHigh,channels=[],applied=[],scan=0,previewId=0,pending,selection=[],groupName='',roiName='',targetName=''
+function highOf(a){
+ let hist=new Uint32Array(65536),n=0
+ for(let i=0;i<a.length;i+=3){hist[a[i]]++;n++}
+ let k=Math.floor(.999*n);for(let i=0;i<hist.length;i++)if((k-=hist[i])<0)return i||1
+ return 1
+}
+function activate(roi,target,px){
+ W=roi.w;H=roi.h;scale=px;membrane=roi.data;A=target.data
+ S=blur(A,W,H);guide=membrane===A?S:blur(membrane,W,H)
+ maxval=2**target.bits-1;signalHigh=target.high;D=roi.high
+ let x=0,y=0,xx=0,yy=0,xy=0,z=0
+ for(let j=0;j<membrane.length;j+=3){let u=j%W,t=j/W|0,r=Math.min(membrane[j],D*.15);x+=r*u;y+=r*t;xx+=r*u*u;yy+=r*t*t;xy+=r*u*t;z+=r}
+ let deg=z?90-Math.atan2(2*(xy*z-x*y),(xx-yy)*z-x*x+y*y)*90/Math.PI:0
+ $('angle').value=Math.round(deg>90?deg-180:deg);$('cut').value=Math.max(1,Math.round(signalHigh*.27));$('gain').value=8
+}
+async function openGroups(file){
+ let ext=file.name.split('.').pop().toLowerCase()
+ if(ext==='lif'){
+  let groups=await lifGroups(file)
+  if(groups.length>1&&groups.length<=3&&groups.every(g=>g.planes.length===1&&g.planes[0].w===groups[0].planes[0].w&&g.planes[0].h===groups[0].planes[0].h&&Math.abs(g.px-groups[0].px)<1e-6&&Math.abs(g.py-groups[0].py)<1e-6)){
+   groups.push({...channelSet('シリーズを組み合わせる（同じ視野の場合のみ）',groups.map((g,i)=>({...g.planes[0],label:(i+1)+' · '+g.title+' · '+g.planes[0].label})),groups[0].px),py:groups[0].py})
+  }
+  return groups
+ }
+ ensure(['tif','tiff','czi'].includes(ext),'TIFF・CZI・LIF を選択してください。')
+ ensure(file.size<=1024**3,'CZI・TIFFは1 GB以下で開いてください。')
+ let buf=await file.arrayBuffer()
+ return ext==='czi'?cziGroups(buf):tiffGroups(buf)
+}
+async function planesFor(g){
+ ensure(g&&g.planes.length>=1&&g.planes.length<=3,'1〜3チャンネルの画像を選択してください。')
+ let a=g.planes[0];dims(a.w,a.h);calibration(g.px,g.py)
+ ensure(g.planes.every(p=>p.w===a.w&&p.h===a.h&&p.x===a.x&&p.y===a.y),'同じ寸法・位置の画像を選択してください。')
+ let list=[]
+ for(let p of g.planes){let data=await p.read();ensure(data.length===p.w*p.h);list.push({label:p.label,w:p.w,h:p.h,bits:p.bits,data,high:highOf(data)})}
+ return list
+}
+function thumb(p){
+ let cv=document.createElement('canvas'),f=Math.min(172/p.w,110/p.h,1)
+ cv.width=Math.max(1,Math.round(p.w*f));cv.height=Math.max(1,Math.round(p.h*f))
+ let ctx=cv.getContext('2d'),im=ctx.createImageData(cv.width,cv.height)
+ for(let i=0;i<cv.width*cv.height;i++){let x=Math.floor((i%cv.width)*p.w/cv.width),y=Math.floor(Math.floor(i/cv.width)*p.h/cv.height),v=Math.sqrt(p.data[y*p.w+x]/p.high)*255;im.data.set([v,v,v,255],i*4)}
+ ctx.putImageData(im,0,0);return cv
+}
+async function previewGroup(){
+ let id=++previewId,g=channels[num('series')]
+ $('apply').disabled=true;$('problem').textContent='読み込み中…';$('thumbs').replaceChildren()
+ try{
+ let list=await planesFor(g);if(id!==previewId)return
+ selection=list
+ for(let k of ['roiCh','sigCh'])$(k).replaceChildren(...list.map((p,i)=>new Option(p.label,i)))
+ let mark=list.findIndex(p=>/propidium|\bpi\b|\bfm|vivid/i.test(p.label))
+ $('roiCh').selectedIndex=mark>=0?mark:list.length>1?1:0
+ $('sigCh').selectedIndex=list.length>1&&num('roiCh')===0?1:0
+ $('pitch').value=g.px>0?+g.px.toPrecision(12):''
+ for(let p of list){let box=document.createElement('div'),label=document.createElement('div');label.textContent=p.label;box.append(thumb(p),label);$('thumbs').append(box)}
+ $('problem').textContent=list[0].w+' × '+list[0].h+' px　'+(g.px?'画素サイズを取得しました。':'画素サイズを入力してください。')
+ $('apply').disabled=false
+ }catch(e){if(id===previewId)$('problem').textContent=e.message}
+}
+async function load(files){
+ if(!files.length)return
+ let id=++scan;++previewId
+ try{
+ $('msg').textContent='画像を確認中…';ensure(files.length<=3,'一度に最大3ファイルを選択してください。')
+ let sets=await Promise.all(files.map(openGroups));if(id!==scan)return
+ if(files.length>1){
+ ensure(sets.every(a=>a.length===1&&a[0].planes.length===1),'複数ファイルの場合は各ファイル1面にしてください。')
+ let px=sets.map(a=>a[0].px).find(v=>v>0)||0
+ channels=[channelSet('個別ファイル',sets.map(([g],i)=>{calibration(g.px,g.py);calibration(px,g.px);return {...g.planes[0],label:files[i].name,x:0,y:0}}),px)]
+ }else channels=sets[0]
+ ensure(channels.length,'読み込める画像がありません。')
+ pending=files.map(f=>f.name).join(' + ')
+ $('series').replaceChildren(...channels.map((g,i)=>new Option((i+1)+' · '+g.title,i)))
+ $('series').selectedIndex=0;$('series').parentElement.hidden=channels.length===1
+ $('pending').textContent=pending;$('msg').textContent=''
+ if(!$('picker').open)$('picker').showModal()
+ await previewGroup()
+ }catch(e){if(id===scan)$('msg').textContent='読込エラー　'+e.message}
+}
+$('apply').onclick=()=>{
+ try{
+ let px=num('pitch');ensure(Number.isFinite(px)&&px>0,'画素サイズ（µm/px）を入力してください。')
+ let roi=selection[num('roiCh')],target=selection[num('sigCh')];ensure(roi&&target)
+ name0=pending;seriesIndex=num('series');groupName=channels[seriesIndex].title;roiName=roi.label;targetName=target.label
+ activate(roi,target,px);applied=[...channels];$('display').value=roi===target?'signal':'mix'
+ $('fileinfo').textContent=name0+' · '+groupName+' · '+W+' × '+H+' · '+scale.toPrecision(6)+' µm/px'
+ $('mapping').textContent='膜 ROI　'+roiName+'　／　測定　'+targetName
+ $('hint').hidden=true;$('msg').textContent='';$('picker').close();$('assign').hidden=false;$('display').disabled=false
+ auto()
+ }catch(e){$($('picker').open?'problem':'msg').textContent=e.message}
+}
+$('assign').onclick=async()=>{
+ channels=applied;pending=name0
+ $('series').replaceChildren(...channels.map((g,i)=>new Option((i+1)+' · '+g.title,i)))
+ $('series').parentElement.hidden=channels.length===1
+ $('series').selectedIndex=seriesIndex
+ $('pending').textContent=pending;$('picker').showModal();await previewGroup()
+ let r=selection.findIndex(p=>p.label===roiName),s=selection.findIndex(p=>p.label===targetName)
+ if(r>=0&&s>=0){$('roiCh').selectedIndex=r;$('sigCh').selectedIndex=s;$('pitch').value=scale}
+}
+$('picker').onclose=()=>{++previewId;channels=applied;selection=[]}
+$('cancelPick').onclick=()=>$('picker').close()
+$('series').onchange=previewGroup
+$('display').onchange=()=>A&&paint()
+$('file').onchange=e=>{load([...e.target.files]);e.target.value=''}
+document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();if(!$('picker').open)load([...e.dataTransfer.files])}
 function blur(a,w,h){
 let b=new F(a.length),c=new F(a.length)
 for(let i=2;i<a.length-2;i++)b[i]=(a[i-2]+4*a[i-1]+6*a[i]+4*a[i+1]+a[i+2])/16
@@ -63,7 +323,7 @@ function rot(x,y){return [C*(x-W/2)-Y*(y-H/2)+N/2,Y*(x-W/2)+C*(y-H/2)+N/2]}
 function inv(x,y){return [C*(x-N/2)+Y*(y-N/2)+W/2,-Y*(x-N/2)+C*(y-N/2)+H/2]}
 function prepare(){
 let a=num('angle')*Math.PI/180;C=Math.cos(a);Y=Math.sin(a);N=Math.ceil(Math.hypot(W,H));R=new F(N*N)
-for(let j=0;j<N;j++)for(let k=0;k<N;k++){let [x,y]=inv(k,j);x=Math.round(x);y=Math.round(y);if(x>=0&&x<W&&y>=0&&y<H)R[j*N+k]=S[y*W+x]}
+for(let j=0;j<N;j++)for(let k=0;k<N;k++){let [x,y]=inv(k,j);x=Math.round(x);y=Math.round(y);if(x>=0&&x<W&&y>=0&&y<H)R[j*N+k]=guide[y*W+x]}
 }
 function line(hor,x,y,l,dir,t){
 let best=-Infinity,r
@@ -108,7 +368,7 @@ function area(p){return p.reduce((s,[x,y],i)=>s+x*p[(i+1)%4][1]-y*p[(i+1)%4][0],
 function sample(x,y){
 let i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,k=i+j*W
 if(i<0||j<0||i>=W-1||j>=H-1)return 0
-return (1-b)*((1-a)*S[k]+a*S[k+1])+b*((1-a)*S[k+W]+a*S[k+W+1])
+return (1-b)*((1-a)*guide[k]+a*guide[k+1])+b*((1-a)*guide[k+W]+a*guide[k+W+1])
 }
 function trace([x,y,u,v,l],limit){
 let m=Math.ceil(l),r=Math.min(10,Math.ceil(limit)),w=2*r+1,back=new Int16Array((m+1)*w),cost=new F(w),path=new F(m+1)
@@ -216,10 +476,12 @@ ox=Math.max(0,Math.floor(Math.min(...xs))-90);oy=Math.max(0,Math.floor(Math.min(
 cv.width=base.width=Math.min(N,Math.ceil(Math.max(...xs))+90)-ox
 cv.height=base.height=Math.min(N,Math.ceil(Math.max(...ys))+55)-oy}
 function paint(){
-let k=base.getContext('2d'),im=k.createImageData(cv.width,cv.height)
+let view=$('display').value,gain=num('gain')*55;let k=base.getContext('2d'),im=k.createImageData(cv.width,cv.height)
 for(let i=0;i<cv.width*cv.height;i++){let [x,y]=inv(i%cv.width+ox,(i/cv.width|0)+oy);x=Math.round(x);y=Math.round(y)
-let v=x>=0&&y>=0&&x<W&&y<H?A[y*W+x]*num('gain')*55/D:0
-im.data.set([v,v,v,255],4*i)}
+let valid=x>=0&&y>=0&&x<W&&y<H,t=y*W+x,v=valid?A[t]*gain/signalHigh:0,m=valid?membrane[t]*gain/D:0
+if(view==='roi')v=m
+let red=view==='mix'?m:v
+im.data.set([red,v,red,255],4*i)}
 k.putImageData(im,0,0);draw()}
 function draw(save=false){
 if(!base.width||ox==null)return
@@ -251,7 +513,7 @@ $('stats').innerHTML=stats.map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('')
 let header=list?['採用','細胞','粒子','µm²','直径 µm','輝度','検出','QC']:bodyMode?['カート','細胞','個数','合計 µm²','平均 µm²','手動']:['カート','細胞','上','下','PM','内部','IR']
 let old=$('grid').scrollTop
 let rows=cells.map(c=>(list?c.bodies:[c]).map(o=>'<tr data-c="'+c.id+'" data-b="'+o.id+'" class="'+((list?o===picked:c===active)?'hi ':'')+(c.ok&&o.ok?'':'off')+'"><td><input type=checkbox '+(o.ok&&c.ok?'checked':'')+(list&&!c.ok?' disabled':'')+'></td>'+[c.id,...(list?[o.id,fmt(o.ar),fmt(o.diam),fmt(o.mean),o.source==='manual'?'手動':'自動',[o.edge?'edge':'',o.outside?'範囲外':''].join(' ')]:bodyMode?[kept(c).length,fmt(total(c)),fmt(total(c)/kept(c).length),kept(c).filter(b=>b.source==='manual').length]:[c.top,c.bot,c.pm,c.cyt,c.ir].map(fmt))].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')).join('')
-$('grid').innerHTML='<table><thead><tr>'+header.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>'+(!rows?'<div class=bar>'+(A?'該当なし。設定を調整するか、画像から追加してください。':'CZI を開くと測定結果が表示されます。')+'</div>':'')
+$('grid').innerHTML='<table><thead><tr>'+header.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>'+(!rows?'<div class=bar>'+(A?'該当なし。設定を調整するか、画像から追加してください。':'画像を開くと測定結果が表示されます。')+'</div>':'')
 $('grid').scrollTop=old;draw()}
 function toggleCart(c){c.ok=!c.ok;picked=null;$('msg').textContent='Cell '+c.id+(c.ok?' をカートに戻しました。':' をカートから外しました。')}
 $('grid').onclick=e=>{let r=e.target.closest('tr[data-c]');if(!r)return;active=cells[r.dataset.c-1];let list=bodyMode&&!summaryMode,o=list?active.bodies[r.dataset.b-1]:active;picked=list?o:null;if(e.shiftKey)toggleCart(active);else if(e.target.tagName=='INPUT')o.ok=e.target.checked;center(active);render()}
@@ -275,14 +537,11 @@ $('each').onclick=()=>{summaryMode=false;render()};$('summary').onclick=()=>{sum
 $('full').onclick=()=>{if(A){frame(true);paint();fit()}}
 $('exclude').onclick=()=>{cells.flatMap(c=>c.bodies).forEach(b=>{if(b.edge)b.ok=false});render()}
 $('measure').onclick=measure;$('detect').onclick=()=>A&&auto()
-async function load(f){if(!f)return
-try{$('msg').textContent='解析中…';await new Promise(r=>setTimeout(r,35));read(await f.arrayBuffer());name0=f.name;$('fileinfo').textContent=f.name+'   ·   '+W+' × '+H+'   ·   '+scale.toFixed(6)+' µm/px';$('hint').hidden=true;$('msg').textContent='';auto()}catch(e){$('msg').textContent='読込エラー　'+e.message;console.error(e)}}
-$('file').onchange=e=>load(e.target.files[0]);document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])}
-function download(blob,s){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name0.replace(/\.czi$/i,'')+s;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+function download(blob,s){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name0.replace(/\.(czi|tiff?|lif)$/i,'')+s;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 $('png').onclick=()=>{if(A){draw(true);cv.toBlob(b=>download(b,bodyMode?'_particles.png':'_IR.png'));draw()}}
 function exportData(body){
-let rows=[['file','cell',...(body?['particle','source','local_threshold','outside_range','area_um2','diameter_um','mean','edge','x_px','y_px']:['top','bottom','PM','intracellular','IR','particle_count','particle_total_um2','inside_um2','guide_quad_um2','top_px','bottom_px','inside_px','saturated_px','TLx','TLy','TRx','TRy','BRx','BRy','BLx','BLy']),'um_px','rotation_deg','PM_width_px','margin_px','particle_threshold','min_particle_um2','max_particle_um2']]
-for(let c of cells.filter(c=>c.ok))for(let b of body?kept(c):[c])rows.push([name0,c.id,...(body?[b.id,b.source,b.threshold,+!!b.outside,b.ar,b.diam,b.mean,+b.edge,b.x,b.y]:[c.top,c.bot,c.pm,c.cyt,c.ir,kept(c).length,total(c),c.n[2]*scale**2,area(c.pts)*scale**2,...c.n,c.sat,...c.pts.flatMap(a=>inv(...a))]),scale,Math.atan2(Y,C)*180/Math.PI,...Object.values(pars)])
+let rows=[['file','series','roi_plane','measurement_plane','cell',...(body?['particle','source','local_threshold','outside_range','area_um2','diameter_um','mean','edge','x_px','y_px']:['top','bottom','PM','intracellular','IR','particle_count','particle_total_um2','inside_um2','guide_quad_um2','top_px','bottom_px','inside_px','saturated_px','TLx','TLy','TRx','TRy','BRx','BRy','BLx','BLy']),'um_px','rotation_deg','PM_width_px','margin_px','particle_threshold','min_particle_um2','max_particle_um2']]
+for(let c of cells.filter(c=>c.ok))for(let b of body?kept(c):[c])rows.push([name0,groupName,roiName,targetName,c.id,...(body?[b.id,b.source,b.threshold,+!!b.outside,b.ar,b.diam,b.mean,+b.edge,b.x,b.y]:[c.top,c.bot,c.pm,c.cyt,c.ir,kept(c).length,total(c),c.n[2]*scale**2,area(c.pts)*scale**2,...c.n,c.sat,...c.pts.flatMap(a=>inv(...a))]),scale,Math.atan2(Y,C)*180/Math.PI,...Object.values(pars)])
 return rows.map(r=>r.map(v=>typeof v=='number'?Number.isFinite(v)?+v.toFixed(7):'':'"'+v.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')}
 for(let k of ['csv','bcsv'])$(k).onclick=()=>A&&download(new Blob(['\uFEFF',exportData(k=='bcsv')],{type:'text/csv'}),k=='csv'?'_cells.csv':'_particles.csv')
 render()
